@@ -1,25 +1,18 @@
-[package]
-name = "Pegboard"
-version = "0.1.0"
-edition = "2021"
+[workspace]
+members = [
+    "pegboard-tools",
+    "pegboard-ui/src-tauri",
+]
+resolver = "2"
 
-[dependencies]
+[workspace.dependencies]
 walkdir = "2.4"
 regex = "1.10"
 rayon = "1.10"
 colored = "3"
-
-[[bin]]
-name = "songsort"
-path = "src/songsort.rs"
-
-[[bin]]
-name = "flac2mp3"
-path = "src/flac2mp3.rs"
-
-[[bin]]
-name = "unbox"
-path = "src/unbox.rs"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
 [profile.release]
 strip = true

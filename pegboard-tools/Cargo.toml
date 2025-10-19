@@ -1,0 +1,34 @@
+[package]
+name = "pegboard-tools"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "pegboard_tools"
+path = "src/lib.rs"
+
+[dependencies]
+walkdir.workspace = true
+regex.workspace = true
+rayon.workspace = true
+colored.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "songsort"
+path = "src/songsort.rs"
+
+[[bin]]
+name = "clipsort"
+path = "src/clipsort.rs"
+
+[[bin]]
+name = "flac2mp3"
+path = "src/flac2mp3.rs"
+
+[[bin]]
+name = "unbox"
+path = "src/unbox.rs"
+

@@ -1,31 +1,93 @@
 # Pegboard
 
-A collection of command-line tools for simple tasks. Written in Rust.
+A collection of media organization tools for sorting and managing video clips, music files, and archives.
 
-All tools only apply to the local directory and sub-directories.
+## Project Structure
 
-To build the tools individually run `cargo build --bin <tool> --release`.
+This is a Cargo workspace monorepo containing:
 
-### `songsort`
+- **`pegboard-tools/`**: Core Rust library and CLI tools
+  - CLI binaries: `songsort`, `clipsort`, `flac2mp3`, `unbox`
+  - Shared library functionality for use by the GUI
+- **`pegboard-ui/`**: Tauri-based graphical user interface
+  - Frontend: TypeScript + Vite
+  - Backend: Rust using `pegboard-tools` library
 
-Generates iTunes-style folder structure for music files using metadata. Moves files to the correct folder.
+## Tools
 
-Artist -> album -> tracks.
+### 1. ClipSort
 
-Requires ffprobe.
+Organizes video clips into folders by:
 
-### `flac2mp3`
+- Date (creation/modification date)
+- Resolution (e.g., 1920x1080)
+- Duration brackets (Under 30s, Under 1min, 2-5min, etc.)
 
-Converts flac files to mp3, optionally deleting the originals. Requires ffmpeg.
+### 2. SongSort
 
-### `unbox`
+Organizes music files by artist and album using metadata tags.
+Supports: MP3, FLAC, WAV, M4A, OGG, Opus, WMA, AAC
 
-Unzips every compressed file in the current directory.
-Add `--logging` to see what's going on.
+### 3. FLAC2MP3
 
-Requires 7z.
+Batch converts FLAC and WAV files to MP3 (320kbps) while preserving metadata.
+Uses parallel processing for speed.
 
-# To Do
+### 4. Unbox
 
-Add the Inquire dependency for an easy CLI multi-select. Flac2mp3 will be changed to accept multiple file types.
-[mikaelmello/inquire: A Rust library for building interactive prompts](https://github.com/mikaelmello/inquire)
+Extracts archives (RAR, ZIP, 7Z) using 7zip.
+Supports batch extraction with optional cleanup.
+
+## Getting Started
+
+### Prerequisites
+
+- Rust 1.70+
+- Cargo
+- ffmpeg and ffprobe (for video/audio processing)
+- 7zip (for archive extraction)
+
+### CLI Tools
+
+Build all CLI tools:
+
+```bash
+cargo build --release
+```
+
+Run a specific tool:
+
+```bash
+cargo run --release --bin songsort
+cargo run --release --bin clipsort
+cargo run --release --bin flac2mp3
+cargo run --release --bin unbox
+```
+
+### GUI Application
+
+The Tauri-based GUI provides a visual interface for all tools:
+
+```bash
+cd pegboard-ui
+bun install
+bun run tauri dev
+```
+
+See [`pegboard-ui/README.md`](pegboard-ui/README.md) for more details.
+
+## Development
+
+This workspace uses shared dependencies defined in the root `Cargo.toml`.
+
+To add new tools:
+
+1. Add the binary to `pegboard-tools/Cargo.toml`
+2. Create the source file in `pegboard-tools/src/`
+3. Export functionality in `pegboard-tools/src/lib.rs`
+4. Add Tauri commands in `pegboard-ui/src-tauri/src/lib.rs`
+5. Add UI elements in `pegboard-ui/src/`
+
+## License
+
+[Add your license here]
