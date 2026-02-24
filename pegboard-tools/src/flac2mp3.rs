@@ -1,14 +1,13 @@
-use colored::*;
+use pegboard_tools::report;
+use pegboard_tools::utils;
 use rayon::prelude::*;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 use walkdir::WalkDir;
 
-mod utils;
-
 fn convert_flac_to_mp3(input_path: &Path, output_path: &Path) -> bool {
-    let filename = input_path.file_name().unwrap().to_str().expect("").green();
+    let filename = input_path.file_name().unwrap().to_str().unwrap_or("");
     let status = Command::new("ffmpeg")
         .args(&[
             "-i",
@@ -27,10 +26,10 @@ fn convert_flac_to_mp3(input_path: &Path, output_path: &Path) -> bool {
         .expect("Failed to execute ffmpeg");
 
     if status.success() {
-        println!("Converted: {}", filename);
+        report::converted(filename);
         true
     } else {
-        eprintln!("Failed to convert: {}", input_path.display());
+        report::error_action("convert", &input_path.display().to_string());
         false
     }
 }
@@ -53,22 +52,18 @@ fn main() {
         })
         .for_each(|entry| {
             let new_path = entry.path().with_extension("mp3");
-            let filename = new_path.file_name().unwrap().to_str().expect("").yellow();
+            let filename = new_path.file_name().unwrap().to_str().unwrap_or("");
 
             if new_path.exists() {
-                println!("{} already exists (skipping)", filename);
+                report::skipped(&format!("{} already exists (skipping)", filename));
                 return;
             }
 
             if convert_flac_to_mp3(entry.path(), &new_path) && delete_originals {
                 if let Err(e) = fs::remove_file(entry.path()) {
-                    eprintln!(
-                        "Failed to delete original: {} ({})",
-                        entry.path().display(),
-                        e
-                    );
+                    report::error_path("delete original", entry.path(), Some(&e));
                 } else {
-                    println!("Deleted original: {}", entry.path().display());
+                    report::deleted(entry.path());
                 }
             }
         });

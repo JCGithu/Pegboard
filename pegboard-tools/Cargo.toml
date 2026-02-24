@@ -2,19 +2,59 @@
 name = "pegboard-tools"
 version = "0.1.0"
 edition = "2021"
+description = "CLI tools and library for media organization"
+license = "MIT"
+repository = "https://github.com/yourusername/pegboard"
+keywords = ["media", "organization", "cli", "ffmpeg"]
+categories = ["command-line-utilities", "multimedia"]
 
 [lib]
 name = "pegboard_tools"
 path = "src/lib.rs"
 
+[features]
+default = [
+    "clipshow",
+    "clipsort",
+    "defolder",
+    "flac2mp3",
+    "pic2png",
+    "picsort",
+    "redact",
+    "report",
+    "songsort",
+    "unbox",
+]
+# Consistent CLI styling (errors, success, info) for all tools
+report = ["dep:colored"]
+# Per-binary features: enable only what each binary needs.
+# Minimal build (avoids building unused deps for other tools):
+#   cargo build --bin clipshow --no-default-features --features clipshow
+clipshow = ["dep:walkdir", "report"]
+unbox = ["dep:walkdir"]
+flac2mp3 = ["dep:walkdir", "dep:colored", "dep:rayon"]
+songsort = ["dep:walkdir", "dep:colored", "dep:id3", "dep:inquire", "dep:rayon"]
+clipsort = ["dep:walkdir", "dep:chrono", "dep:colored", "dep:inquire"]
+defolder = ["dep:walkdir", "dep:colored", "dep:inquire"]
+redact = ["dep:clipboard-rs"]
+picsort = ["dep:walkdir", "dep:chrono", "dep:colored", "dep:country-boundaries", "dep:inquire", "dep:nom-exif", "dep:rust_iso3166"]
+pic2png = ["dep:walkdir", "dep:colored", "dep:inquire"]
+
 [dependencies]
-walkdir.workspace = true
+# Required by lib (utils) only
 regex.workspace = true
-rayon.workspace = true
-colored.workspace = true
-chrono.workspace = true
-serde.workspace = true
-serde_json.workspace = true
+which.workspace = true
+# Optional: only built when a binary that needs them is enabled via features
+walkdir = { workspace = true, optional = true }
+rayon = { workspace = true, optional = true }
+colored = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+inquire = { workspace = true, optional = true }
+id3 = { workspace = true, optional = true }
+nom-exif = { workspace = true, optional = true }
+country-boundaries = { workspace = true, optional = true }
+rust_iso3166 = { workspace = true, optional = true }
+clipboard-rs = { workspace = true, optional = true }
 
 [[bin]]
 name = "songsort"
@@ -32,3 +72,22 @@ path = "src/flac2mp3.rs"
 name = "unbox"
 path = "src/unbox.rs"
 
+[[bin]]
+name = "picsort"
+path = "src/picsort.rs"
+
+[[bin]]
+name = "redact"
+path = "src/redact.rs"
+
+[[bin]]
+name = "defolder"
+path = "src/defolder.rs"
+
+[[bin]]
+name = "clipshow"
+path = "src/clipshow.rs"
+
+[[bin]]
+name = "pic2png"
+path = "src/pic2png.rs"

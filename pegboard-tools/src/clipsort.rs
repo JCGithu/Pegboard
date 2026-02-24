@@ -1,73 +1,149 @@
-use chrono::{DateTime, Utc};
-use colored::*;
+use chrono::{DateTime, Datelike, Utc};
+use inquire::Confirm;
+use pegboard_tools::report;
 use regex::Regex;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use walkdir::WalkDir;
 
+const MONTH_NAMES: &[&str] = &[
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
 fn main() -> io::Result<()> {
     let base_dir = std::env::current_dir()?;
-    println!("Scanning: {}", base_dir.display());
+    report::scanning(&base_dir);
 
+    let ignore_pre_existing_folders =
+        Confirm::new("Ignore pre-existing year folders (e.g. 2025) that already appear organized?")
+            .with_default(true)
+            .prompt()
+            .unwrap_or(false);
+    if ignore_pre_existing_folders {
+        report::info_indent("Ignoring folders that match the organized year pattern.");
+    }
+
+    let files: Vec<PathBuf> = {
+        let year_folder_regex =
+            Regex::new(r"^(19\d{2}|20\d{2})$").expect("Valid year regex for organized folders");
+        let ignore_pre_existing_folders = ignore_pre_existing_folders;
+        WalkDir::new(&base_dir)
+            .into_iter()
+            .filter_entry({
+                let year_folder_regex = year_folder_regex.clone();
+                move |entry| {
+                    if !ignore_pre_existing_folders {
+                        return true;
+                    }
+
+                    let file_type = entry.file_type();
+                    if !file_type.is_dir() || entry.depth() != 1 {
+                        return true;
+                    }
+
+                    let Some(name) = entry.file_name().to_str() else {
+                        return true;
+                    };
+
+                    !year_folder_regex.is_match(name)
+                }
+            })
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_type().is_file()
+                    && e.path().extension().map_or(false, |ext| {
+                        matches!(
+                            ext.to_str().unwrap_or("").to_lowercase().as_str(),
+                            "mp4"
+                                | "avi"
+                                | "mov"
+                                | "mkv"
+                                | "wmv"
+                                | "flv"
+                                | "webm"
+                                | "m4v"
+                                | "3gp"
+                                | "mpg"
+                                | "mpeg"
+                        )
+                    })
+            })
+            .map(|e| e.path().to_path_buf())
+            .collect()
+    };
+
+    report::info_indent(&format!("Found {} video files", files.len()));
+
+    let mut files_by_year: HashMap<u32, HashMap<u32, Vec<(PathBuf, String)>>> = HashMap::new();
     let mut moved_from: HashSet<(PathBuf, PathBuf)> = HashSet::new();
+    let mut processed_count = 0usize;
 
-    for entry in WalkDir::new(&base_dir)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|e| {
-            e.file_type().is_file()
-                && e.path().extension().map_or(false, |ext| {
-                    matches!(
-                        ext.to_str().unwrap_or("").to_lowercase().as_str(),
-                        "mp4"
-                            | "avi"
-                            | "mov"
-                            | "mkv"
-                            | "wmv"
-                            | "flv"
-                            | "webm"
-                            | "m4v"
-                            | "3gp"
-                            | "mpg"
-                            | "mpeg"
-                    )
-                })
-        })
-    {
-        let path = entry.path();
-        let parent_dir = path.parent().unwrap().to_path_buf();
+    for (index, path) in files.iter().enumerate() {
+        if (index + 1) % 100 == 0 || index + 1 == files.len() {
+            report::progress(index + 1, files.len());
+        }
 
-        // Get video metadata
-        let date = get_video_date(path);
-        let resolution = get_video_resolution(path);
-        let duration = get_video_duration(path);
+        let Some(date_time) = get_video_date(path) else {
+            continue;
+        };
+        let Some(duration_seconds) = get_video_duration(path) else {
+            continue;
+        };
 
-        if let (Some(date), Some(resolution), Some(duration)) = (date, resolution, duration) {
-            let date_clean = sanitize(&date);
-            let resolution_clean = sanitize(&resolution);
-            let duration_bracket = categorize_duration(duration);
+        let year = date_time.year() as u32;
+        let month = date_time.month();
+        let duration_bucket = categorize_duration(duration_seconds);
 
-            let relative_target_dir = Path::new(&date_clean)
-                .join(&resolution_clean)
-                .join(&duration_bracket);
-            let absolute_target_dir = base_dir.join(&relative_target_dir);
+        files_by_year
+            .entry(year)
+            .or_insert_with(HashMap::new)
+            .entry(month)
+            .or_insert_with(Vec::new)
+            .push((path.clone(), duration_bucket));
 
-            let filename = path.file_name().unwrap();
-            let expected_path = absolute_target_dir.join(filename);
+        processed_count += 1;
+    }
 
-            // Skip if file is already in the right place
-            if fs::canonicalize(&expected_path).ok() == fs::canonicalize(path).ok() {
-                continue;
+    report::info_indent(&format!("Ready to organize {} files", processed_count));
+
+    for (year, months) in files_by_year.iter() {
+        let year_folder = base_dir.join(year.to_string());
+
+        for (month, files) in months {
+            let month_name = MONTH_NAMES[(month - 1) as usize];
+            let month_folder = year_folder.join(month_name);
+
+            for (file_path, duration_bucket) in files {
+                let duration_folder = month_folder.join(sanitize(duration_bucket));
+                let filename = file_path.file_name().unwrap();
+                let expected_path = duration_folder.join(filename);
+
+                if fs::canonicalize(&expected_path).ok() == fs::canonicalize(file_path).ok() {
+                    continue;
+                }
+
+                fs::create_dir_all(&duration_folder)?;
+                fs::rename(file_path, &expected_path)?;
+                report::moved(&expected_path);
+
+                if let Some(parent) = file_path.parent() {
+                    moved_from.insert((parent.to_path_buf(), duration_folder.clone()));
+                }
             }
-
-            fs::create_dir_all(&absolute_target_dir)?;
-            fs::rename(path, &expected_path)?;
-            println!("→ Moved: {}", expected_path.display());
-
-            moved_from.insert((parent_dir, absolute_target_dir));
         }
     }
 
@@ -78,21 +154,20 @@ fn main() -> io::Result<()> {
         }
         if parent.read_dir()?.next().is_none() {
             fs::remove_dir(&parent)?;
-            println!("🗑 Deleted empty folder: {}", parent.display());
+            report::deleted_empty_folder(&parent);
         }
     }
 
-    let done = "\nDone.".green();
-    println!("{done}");
+    report::done();
     Ok(())
 }
 
-fn get_video_date(file: &Path) -> Option<String> {
+fn get_video_date(file: &Path) -> Option<DateTime<Utc>> {
     // Try creation date first
     if let Ok(metadata) = fs::metadata(file) {
         if let Ok(created) = metadata.created() {
             let datetime: DateTime<Utc> = created.into();
-            return Some(datetime.format("%Y-%m-%d").to_string());
+            return Some(datetime);
         }
     }
 
@@ -100,36 +175,7 @@ fn get_video_date(file: &Path) -> Option<String> {
     if let Ok(metadata) = fs::metadata(file) {
         if let Ok(modified) = metadata.modified() {
             let datetime: DateTime<Utc> = modified.into();
-            return Some(datetime.format("%Y-%m-%d").to_string());
-        }
-    }
-
-    None
-}
-
-fn get_video_resolution(file: &Path) -> Option<String> {
-    let output = Command::new("ffprobe")
-        .arg("-v")
-        .arg("quiet")
-        .arg("-select_streams")
-        .arg("v:0")
-        .arg("-show_entries")
-        .arg("stream=width,height")
-        .arg("-of")
-        .arg("csv=s=x:p=0")
-        .arg(file)
-        .output()
-        .ok()?;
-
-    let line = output.stdout.lines().next()?.ok()?;
-    let parts: Vec<&str> = line.split('x').collect();
-
-    if parts.len() == 2 {
-        if let (Ok(width), Ok(height)) = (
-            parts[0].trim().parse::<u32>(),
-            parts[1].trim().parse::<u32>(),
-        ) {
-            return Some(format!("{}x{}", width, height));
+            return Some(datetime);
         }
     }
 

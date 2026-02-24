@@ -1,3 +1,5 @@
+use pegboard_tools::report;
+use pegboard_tools::utils;
 use std::collections::HashSet;
 use std::env;
 use std::fs;
@@ -6,19 +8,22 @@ use std::path::PathBuf;
 use std::process::Command;
 use walkdir::WalkDir;
 
-mod utils;
-
-fn add_logging() -> bool {
-    let args: Vec<String> = env::args().collect();
-    args.iter().any(|arg| arg == "--logging" || arg == "-l")
-}
-
 fn main() -> io::Result<()> {
-    let base_dir = std::env::current_dir()?;
-    let overwrite = utils::user_prompt("Overwrite existing files?");
-    let logging = add_logging();
+    let args: Vec<String> = env::args().skip(1).collect();
 
-    println!("Scanning: {}", base_dir.display());
+    let (base_dir, flags) = utils::parse_args(&args, utils::PEGBOARD_FLAGS)?;
+    let logging = flags.get("logging").map_or(false, |flag| flag.is_set);
+    if let Some(example_flag) = flags.get("example") {
+        if example_flag.is_set {
+            report::info(&format!(
+                "Example flag value: {}",
+                example_flag.value.as_deref().unwrap_or("none")
+            ));
+        }
+    }
+    let overwrite = utils::user_prompt("Overwrite existing files?");
+
+    report::scanning(&base_dir);
 
     let mut to_delete: HashSet<PathBuf> = HashSet::new();
 
@@ -35,8 +40,12 @@ fn main() -> io::Result<()> {
         })
         .for_each(|entry| {
             let new_path = entry.path().with_extension("");
-            let filename = new_path.file_name().unwrap().to_string_lossy();
-            let fileformat = format!("-o{}", filename);
+            let filename = new_path
+                .file_name()
+                .map(|name| name.to_string_lossy())
+                .unwrap_or_else(|| entry.path().to_string_lossy());
+            let output_dir = new_path.to_string_lossy();
+            let fileformat = format!("-o{}", output_dir);
 
             let mut args = vec!["e", "-y", &fileformat, entry.path().to_str().unwrap()];
 
@@ -59,9 +68,9 @@ fn main() -> io::Result<()> {
 
             if status.success() {
                 to_delete.insert(entry.path().to_path_buf());
-                println!("Extracted: {}", filename);
+                report::extracted(&filename.to_string());
             } else {
-                eprintln!("Failed to extract: {}", entry.path().display());
+                report::error_action("extract", &entry.path().display().to_string());
             }
         });
 
@@ -69,11 +78,10 @@ fn main() -> io::Result<()> {
     if delete_originals && to_delete.len() > 0 {
         for path in to_delete {
             if let Err(e) = fs::remove_file(&path) {
-                eprintln!("Failed to delete: {}", path.display());
-                eprint!("{}", e);
+                report::error_path("delete", &path, Some(&e));
             }
         }
     }
-    println!("\nDone.");
+    report::done();
     Ok(())
 }

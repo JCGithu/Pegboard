@@ -3,7 +3,14 @@
 
 use std::error::Error;
 
-pub mod utils;
+mod core;
+
+/// Shared utilities (args, prompts, flags, folder helpers, pattern detection).
+pub use core::lib_utils as utils;
+
+/// Consistent CLI styling (errors, success, info, done) for all pegboard tools.
+/// Enable the "report" feature for colored output.
+pub use core::lib_report as report;
 
 /// Sort video clips by date, resolution, and duration
 /// Returns a summary of operations performed
@@ -22,16 +29,29 @@ pub fn sort_songs(directory: &str) -> Result<String, Box<dyn Error>> {
 
 /// Convert FLAC/WAV files to MP3
 /// Returns a summary of conversions performed
-pub fn convert_flac_to_mp3(directory: &str, delete_originals: bool) -> Result<String, Box<dyn Error>> {
+pub fn convert_flac_to_mp3(
+    directory: &str,
+    delete_originals: bool,
+) -> Result<String, Box<dyn Error>> {
     // TODO: Extract logic from flac2mp3.rs main()
-    Ok(format!("Would convert FLAC files in: {} (delete: {})", directory, delete_originals))
+    Ok(format!(
+        "Would convert FLAC files in: {} (delete: {})",
+        directory, delete_originals
+    ))
 }
 
 /// Extract archives (rar, zip, 7z)
 /// Returns a summary of extractions performed
-pub fn extract_archives(directory: &str, overwrite: bool, delete_after: bool) -> Result<String, Box<dyn Error>> {
+pub fn extract_archives(
+    directory: &str,
+    overwrite: bool,
+    delete_after: bool,
+) -> Result<String, Box<dyn Error>> {
     // TODO: Extract logic from unbox.rs main()
-    Ok(format!("Would extract archives in: {} (overwrite: {}, delete: {})", directory, overwrite, delete_after))
+    Ok(format!(
+        "Would extract archives in: {} (overwrite: {}, delete: {})",
+        directory, overwrite, delete_after
+    ))
 }
 
 /// Sort films by name and year
@@ -51,4 +71,3 @@ mod tests {
         assert!(result.is_ok());
     }
 }
-
