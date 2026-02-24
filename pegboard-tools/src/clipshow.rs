@@ -107,12 +107,13 @@ fn main() -> io::Result<()> {
 
     report::scanning(&base_dir);
     report::info(&format!(
-        "Settings: {}x{}, {}s per image, {} fps, output: {}",
+        "Settings: {}x{}, {}s per image, {} fps, output: {}{}",
         width,
         height,
         duration_secs,
         fps,
-        output_path.display()
+        output_path.display(),
+        if show_number { ", segment numbers on" } else { "" }
     ));
     if dry {
         report::info("(dry run – no output file will be written)");
@@ -204,9 +205,6 @@ fn main() -> io::Result<()> {
     );
     // Audio is baked in during encoding (silence for images, real audio for videos).
     let status = if mixed {
-        if fade_mode == FadeMode::Cross {
-            report::warn("Crossfade is not supported for mixed content (memory-efficient mode); using no fade.");
-        }
         // Concat demuxer can't mix images and video (one decoder for whole list). So we encode each
         // segment individually (one FFmpeg per segment, 1 input = minimal memory), then concat demuxer.
         run_ffmpeg_encode_segments_then_concat(
@@ -221,9 +219,40 @@ fn main() -> io::Result<()> {
         )?
     } else {
         // Images-only or videos-only: concat demuxer works (one stream type).
-        let concat_list_path = base_dir.join(".clipshow_concat_list.txt");
-        write_concat_list_segments_demuxer(&concat_list_path, &segments, &base_dir)?;
-        let s = run_ffmpeg_concat_demuxer(
+        // For images-only with Cross and small count, use xfade.
+        let use_crossfade = n_images > 0
+            && fade_mode == FadeMode::Cross
+            && segments.len() <= CROSSFADE_MAX_IMAGES;
+        let s = if use_crossfade {
+            let dir = base_dir.join(".clipshow_intermediates");
+            fs::create_dir_all(&dir)?;
+            let out = dir.join("crossfade_group.mp4");
+            let status = run_ffmpeg_image_group_crossfade(
+                &segments,
+                &scale_pad,
+                fps,
+                &out,
+                &base_dir,
+                logging,
+                show_number,
+                0,
+            )?;
+            if status.success() {
+                fs::rename(&out, &output_path).or_else(|_| fs::copy(&out, &output_path).map(|_| ()))?;
+                let _ = fs::remove_dir_all(&dir);
+            }
+            status
+        } else {
+            if n_images > 0 && fade_mode == FadeMode::Cross && segments.len() > CROSSFADE_MAX_IMAGES {
+                report::warn(&format!(
+                    "Crossfade skipped ({} images > max {}); using no fade.",
+                    segments.len(),
+                    CROSSFADE_MAX_IMAGES
+                ));
+            }
+            let concat_list_path = base_dir.join(".clipshow_concat_list.txt");
+            write_concat_list_segments_demuxer(&concat_list_path, &segments, &base_dir)?;
+            let s = run_ffmpeg_concat_demuxer(
             &concat_list_path,
             n_images > 0,
             &scale_pad,
@@ -235,7 +264,9 @@ fn main() -> io::Result<()> {
             0,
             &segments,
         )?;
-        let _ = fs::remove_file(&concat_list_path);
+            let _ = fs::remove_file(&concat_list_path);
+            s
+        };
         s
     };
 
@@ -452,27 +483,51 @@ fn run_ffmpeg_concat_demuxer(
     segments: &[(PathBuf, f64, bool)],
 ) -> io::Result<std::process::ExitStatus> {
     let mut vf = scale_pad.to_string();
+    let fd = FADE_DURATION_SECS;
+    let dip_color = match _fade_mode {
+        FadeMode::DipBlack => "black",
+        FadeMode::DipWhite => "white",
+        _ => "",
+    };
+    if use_framerate && !dip_color.is_empty() {
+        // Fade only for image segments: per-segment dip fade
+        let mut cumul = 0.0f64;
+        for (_, dur, _) in segments.iter() {
+            let start = cumul;
+            let end = cumul + dur;
+            cumul = end;
+            if *dur >= fd * 2.0 {
+                let out_start = end - fd;
+                vf.push_str(&format!(
+                    ",fade=in:st={}:d={}:color={}:enable='between(t\\,{}\\,{})',fade=out:st={}:d={}:color={}:enable='between(t\\,{}\\,{})'",
+                    start, fd, dip_color, start, end, out_start, fd, dip_color, start, end
+                ));
+            }
+        }
+    }
     if show_number && !segments.is_empty() {
-        // Per-segment number by time: drawtext with enable=between(t,start,end) for each segment
+        let font = drawtext_fontfile();
         let mut cumul = 0.0f64;
         for (i, (_, dur, _)) in segments.iter().enumerate() {
             let num = segment_num_offset + i + 1;
             let start = cumul;
             let end = cumul + dur;
             cumul = end;
-            vf.push_str(&format!(
-                ",drawtext=text='{}':x=20:y=20:fontcolor=white:fontsize=24:box=1:boxcolor=black:boxborderw=4:enable='between(t\\,{}\\,{})'",
-                num, start, end
-            ));
+            let dt = if font.is_empty() {
+                format!(",drawtext=text='{}':x=20:y=20:fontcolor=white:fontsize=24:box=1:boxcolor=black:boxborderw=4:enable='between(t\\,{}\\,{})'", num, start, end)
+            } else {
+                format!(",drawtext={}:text='{}':x=20:y=20:fontcolor=white:fontsize=24:box=1:boxcolor=black:boxborderw=4:enable='between(t\\,{}\\,{})'", font, num, start, end)
+            };
+            vf.push_str(&dt);
         }
     }
     let mut ffmpeg = Command::new("ffmpeg");
+    setup_ffmpeg_fontconfig_env(&mut ffmpeg);
     ffmpeg
         .arg("-nostdin")
         .arg("-y")
         .arg("-err_detect")
-        .arg("ignore_err")
-        .arg("-noautorotate");
+        .arg("ignore_err");
     if use_framerate {
         // Images: bound probing to avoid "not enough frames to estimate rate" from concat demuxer.
         // Note: -framerate is not valid for concat demuxer; duration comes from the concat list.
@@ -549,6 +604,40 @@ fn run_ffmpeg_concat_demuxer(
 }
 
 const FADE_DURATION_SECS: f64 = 0.5;
+const XFADE_DURATION_SECS: f64 = 1.0;
+/// Max images for crossfade (uses concat filter = memory per input).
+const CROSSFADE_MAX_IMAGES: usize = 8;
+
+/// Fontfile for drawtext. On Windows, use explicit path to avoid Fontconfig "Cannot load default config file" error.
+/// Escaping: FFmpeg filter needs \\: for drive letter (second-level escape per FFmpeg docs).
+#[cfg(windows)]
+fn drawtext_fontfile() -> &'static str {
+    "fontfile=C\\\\:/Windows/Fonts/arial.ttf"
+}
+#[cfg(not(windows))]
+fn drawtext_fontfile() -> &'static str {
+    ""
+}
+
+/// On Windows, set FONTCONFIG_FILE to a minimal config to suppress "Cannot load default config file" errors.
+/// FFmpeg still uses our explicit fontfile; this just silences fontconfig's fallback attempt.
+#[cfg(windows)]
+fn setup_ffmpeg_fontconfig_env(cmd: &mut Command) {
+    let fonts_conf = env::temp_dir().join("clipshow_fonts.conf");
+    if !fonts_conf.exists() {
+        let _ = fs::write(
+            &fonts_conf,
+            r#"<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig></fontconfig>"#,
+        );
+    }
+    if fonts_conf.exists() {
+        cmd.env("FONTCONFIG_FILE", &fonts_conf);
+    }
+}
+#[cfg(not(windows))]
+fn setup_ffmpeg_fontconfig_env(_cmd: &mut Command) {}
 
 /// Group consecutive segments by type: (start_idx, end_idx, is_video).
 /// e.g. [img,img,img,vid,img,img] -> [(0,3,false), (3,4,true), (4,6,false)]
@@ -595,10 +684,30 @@ fn run_ffmpeg_encode_segments_then_concat(
             // Video group: encode each video, concat. (Videos may differ in format.)
             encode_video_group(group_segments, scale_pad, fps, &out, base_dir, logging, fade_mode, show_number, *start)?
         } else {
-            // Image group: concat demuxer (all same format).
-            let concat_list = dir.join(format!("group_{:04}_list.txt", g));
-            write_concat_list_segments_demuxer(&concat_list, group_segments, base_dir)?;
-            run_ffmpeg_concat_demuxer(
+            // Image group: concat demuxer, or concat filter with xfade when Cross and small.
+            let use_crossfade = fade_mode == FadeMode::Cross && group_segments.len() <= CROSSFADE_MAX_IMAGES;
+            if use_crossfade {
+                run_ffmpeg_image_group_crossfade(
+                    group_segments,
+                    scale_pad,
+                    fps,
+                    &out,
+                    base_dir,
+                    logging,
+                    show_number,
+                    *start,
+                )?
+            } else {
+                if fade_mode == FadeMode::Cross && group_segments.len() > CROSSFADE_MAX_IMAGES {
+                    report::warn(&format!(
+                        "Crossfade skipped for image group of {} (max {} for memory); using no fade.",
+                        group_segments.len(),
+                        CROSSFADE_MAX_IMAGES
+                    ));
+                }
+                let concat_list = dir.join(format!("group_{:04}_list.txt", g));
+                write_concat_list_segments_demuxer(&concat_list, group_segments, base_dir)?;
+                run_ffmpeg_concat_demuxer(
                 &concat_list,
                 true,
                 scale_pad,
@@ -610,6 +719,7 @@ fn run_ffmpeg_encode_segments_then_concat(
                 *start,
                 group_segments,
             )?
+            }
         };
         if !status.success() || !out.exists() {
             return Err(io::Error::new(
@@ -633,6 +743,7 @@ fn run_ffmpeg_encode_segments_then_concat(
     }
 
     let mut ffmpeg = Command::new("ffmpeg");
+    setup_ffmpeg_fontconfig_env(&mut ffmpeg);
     ffmpeg
         .arg("-nostdin")
         .arg("-y")
@@ -651,6 +762,118 @@ fn run_ffmpeg_encode_segments_then_concat(
     ffmpeg.stdout(std::process::Stdio::inherit());
     ffmpeg.stderr(std::process::Stdio::inherit());
     ffmpeg.status()
+}
+
+/// Encode an image group with xfade crossfade (concat filter). Limited to CROSSFADE_MAX_IMAGES for memory.
+fn run_ffmpeg_image_group_crossfade(
+    segments: &[(PathBuf, f64, bool)],
+    scale_pad: &str,
+    fps: u32,
+    output_path: &Path,
+    _base_dir: &Path,
+    logging: bool,
+    show_number: bool,
+    segment_num_offset: usize,
+) -> io::Result<std::process::ExitStatus> {
+    let n = segments.len();
+    let mut ffmpeg = Command::new("ffmpeg");
+    setup_ffmpeg_fontconfig_env(&mut ffmpeg);
+    ffmpeg
+        .arg("-nostdin")
+        .arg("-y")
+        .arg("-err_detect")
+        .arg("ignore_err");
+    for (path, dur, _) in segments {
+        ffmpeg
+            .arg("-f")
+            .arg("image2")
+            .arg("-loop")
+            .arg("1")
+            .arg("-framerate")
+            .arg(fps.to_string())
+            .arg("-t")
+            .arg(dur.to_string())
+            .arg("-i")
+            .arg(path);
+    }
+    let font = drawtext_fontfile();
+    let font_prefix = if font.is_empty() { String::new() } else { format!("{}:", font) };
+    let mut filter_parts: Vec<String> = Vec::with_capacity(n + 5);
+    for (i, (_path, dur, _)) in segments.iter().enumerate() {
+        let mut chain = format!(
+            "[{}:v]{},trim=0:{},setpts=PTS-STARTPTS",
+            i, scale_pad, dur
+        );
+        if show_number {
+            let num = segment_num_offset + i + 1;
+            chain.push_str(&format!(
+                ",drawtext={}text='{}':x=20:y=20:fontcolor=white:fontsize=24:box=1:boxcolor=black:boxborderw=4",
+                font_prefix, num
+            ));
+        }
+        chain.push_str(&format!("[v{}]", i));
+        filter_parts.push(chain);
+    }
+    let durations: Vec<f64> = segments.iter().map(|(_, d, _)| *d).collect();
+    let xd = XFADE_DURATION_SECS;
+    let mut cumul = durations[0];
+    for i in 1..n {
+        let offset = cumul - xd;
+        let next_label = if i == n - 1 {
+            "[outv]".to_string()
+        } else {
+            format!("[vx{}]", i)
+        };
+        let first_input = if i == 1 {
+            "[v0]".to_string()
+        } else {
+            format!("[vx{}]", i - 1)
+        };
+        filter_parts.push(format!(
+            "{}[v{}]xfade=transition=fade:duration={}:offset={}{}",
+            first_input, i, xd, offset, next_label
+        ));
+        cumul += durations[i] - xd;
+    }
+    let total_dur: f64 = durations.iter().sum();
+    let filter_complex = format!(
+        "{};anullsrc=r={}:cl=stereo,atrim=0:{},asetpts=PTS-STARTPTS[outa];[outv][outa]concat=n=1:v=1:a=1[final]",
+        filter_parts.join(";"),
+        AUDIO_SAMPLE_RATE,
+        total_dur
+    );
+    let filter_script_path = env::temp_dir().join("clipshow_xfade_filter.txt");
+    fs::write(&filter_script_path, &filter_complex)?;
+    let _cleanup = XfadeFilterCleanup(&filter_script_path);
+    ffmpeg
+        .arg("-filter_complex_script")
+        .arg(&filter_script_path)
+        .arg("-map")
+        .arg("[final]")
+        .arg("-c:v")
+        .arg("libx264")
+        .arg("-pix_fmt")
+        .arg("yuv420p")
+        .arg("-r")
+        .arg(fps.to_string())
+        .arg("-c:a")
+        .arg("aac")
+        .arg("-q:a")
+        .arg("2")
+        .arg(output_path);
+    if !logging {
+        ffmpeg.arg("-hide_banner").arg("-loglevel").arg("info");
+    }
+    ffmpeg.stdout(std::process::Stdio::inherit());
+    ffmpeg.stderr(std::process::Stdio::inherit());
+    ffmpeg.status()
+}
+
+struct XfadeFilterCleanup<'a>(&'a Path);
+impl Drop for XfadeFilterCleanup<'_> {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(self.0);
+    }
 }
 
 /// Encode a group of consecutive videos: each to intermediate, then concat demuxer.
@@ -700,6 +923,7 @@ fn encode_video_group(
         f.sync_all()?;
     }
     let mut ffmpeg = Command::new("ffmpeg");
+    setup_ffmpeg_fontconfig_env(&mut ffmpeg);
     ffmpeg
         .arg("-nostdin")
         .arg("-y")
@@ -746,7 +970,8 @@ fn encode_one_segment(
     };
 
     let mut vf = format!("{},trim=0:{},setpts=PTS-STARTPTS", scale_pad, dur);
-    if !dip_color.is_empty() && dur >= fd * 2.0 {
+    // Fade only for image segments (not videos)
+    if !is_video && !dip_color.is_empty() && dur >= fd * 2.0 {
         let out_start = dur - fd;
         vf.push_str(&format!(
             ",fade=in:st=0:d={}:color={},fade=out:st={}:d={}:color={}",
@@ -754,19 +979,22 @@ fn encode_one_segment(
         ));
     }
     if show_number {
-        vf.push_str(&format!(
-            ",drawtext=text='{}':x=20:y=20:fontcolor=white:fontsize=24:box=1:boxcolor=black:boxborderw=4",
-            segment_num
-        ));
+        let font = drawtext_fontfile();
+        let font_part = if font.is_empty() {
+            format!("drawtext=text='{}':x=20:y=20:fontcolor=white:fontsize=24:box=1:boxcolor=black:boxborderw=4", segment_num)
+        } else {
+            format!("drawtext={}:text='{}':x=20:y=20:fontcolor=white:fontsize=24:box=1:boxcolor=black:boxborderw=4", font, segment_num)
+        };
+        vf.push_str(&format!(",{}", font_part));
     }
 
     let mut ffmpeg = Command::new("ffmpeg");
+    setup_ffmpeg_fontconfig_env(&mut ffmpeg);
     ffmpeg
         .arg("-nostdin")
         .arg("-y")
         .arg("-err_detect")
-        .arg("ignore_err")
-        .arg("-noautorotate");
+        .arg("ignore_err");
     if is_video {
         ffmpeg.arg("-i").arg(path);
     } else {
