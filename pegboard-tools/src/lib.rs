@@ -32,8 +32,14 @@ mod tests {
 
     #[test]
     fn test_check_dependencies_required() {
-        let deps = check_dependencies(&["gifski"], None).unwrap();
-        assert_eq!(deps.is_available("gifski"), deps.ready());
+        if command_available("gifski") {
+            let deps = check_dependencies(&["gifski"], None).unwrap();
+            assert!(deps.ready());
+            assert!(deps.is_available("gifski"));
+        } else {
+            let err = check_dependencies(&["gifski"], None).unwrap_err();
+            assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+        }
     }
 
     #[test]
