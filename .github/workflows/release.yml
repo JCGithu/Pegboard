@@ -4,36 +4,53 @@ on:
   push:
     tags:
       - "v*"
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
-  build-and-release:
-    runs-on: ubuntu-latest
+  windows-exes:
+    # A tag push publishes the release. Skip the follow-up release event from that bot.
+    if: github.event_name == 'push' || github.actor != 'github-actions[bot]'
+    runs-on: windows-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          profile: minimal
-          override: true
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Build all binaries
-        run: |
-          mkdir dist
-          for BIN in songsort flac2mp3 unbox; do
-            cargo build --release --bin $BIN
-            cp target/release/$BIN dist/
-          done
+      - name: Build each tool
+        run: cargo build --release --bins
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
+      - name: Attach executables
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $files = @(
+            "target/release/pegboard.exe",
+            "target/release/clipshow.exe",
+            "target/release/clipsort.exe",
+            "target/release/defolder.exe",
+            "target/release/flac2mp3.exe",
+            "target/release/pic2png.exe",
+            "target/release/picsort.exe",
+            "target/release/quickgif.exe",
+            "target/release/redact.exe",
+            "target/release/songsort.exe",
+            "target/release/unbox.exe"
+          )
+          gh release view $tag
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title $tag --generate-notes
+          }
+          gh release upload $tag --clobber @files
