@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- `pegboard` launcher that asks which tool to run, or runs one by name
+- Windows release builds that attach one `.exe` per tool
+
+### Removed
+- Tauri / Svelte UI. The screens called placeholder functions and never ran the tools
+- `filmsort`, which was only notes
+- `songsort_V1`, an earlier copy of `songsort`
+
+## [0.1.0] - Initial structure
+
+### Added
+- CLI tools for sorting and converting media
+
+[Unreleased]: https://github.com/yourusername/pegboard/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/yourusername/pegboard/releases/tag/v0.1.0

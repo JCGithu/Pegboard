@@ -1,93 +1,56 @@
 # Pegboard
 
-A collection of media organization tools for sorting and managing video clips, music files, and archives.
-
-## Project Structure
-
-This is a Cargo workspace monorepo containing:
-
-- **`pegboard-tools/`**: Core Rust library and CLI tools
-  - CLI binaries: `songsort`, `clipsort`, `flac2mp3`, `unbox`
-  - Shared library functionality for use by the GUI
-- **`pegboard-ui/`**: Tauri-based graphical user interface
-  - Frontend: TypeScript + Vite
-  - Backend: Rust using `pegboard-tools` library
+Small command-line tools for sorting and converting media. Each tool is its own program. `pegboard` is a menu that runs any of them.
 
 ## Tools
 
-### 1. ClipSort
+| Tool | What it does |
+| --- | --- |
+| `clipshow` | Build a slideshow from images and video clips |
+| `clipsort` | Sort video clips by date, resolution, and duration |
+| `defolder` | Move nested files up and clear empty folders |
+| `flac2mp3` | Convert FLAC and WAV files to MP3 |
+| `pic2png` | Convert images to PNG |
+| `picsort` | Sort photos by date and location |
+| `quickgif` | Convert a video to a GIF |
+| `redact` | Blank out words and copy the result to the clipboard |
+| `songsort` | Sort music by artist and album |
+| `unbox` | Extract RAR, ZIP, and 7Z archives |
 
-Organizes video clips into folders by:
+Run `pegboard` with no arguments and it asks which tool to use. `pegboard songsort` (and the same for the other names) skips the menu. Arguments after the tool name are passed through, so `pegboard quickgif clip.mp4 --fps 15` behaves like `quickgif clip.mp4 --fps 15`.
 
-- Date (creation/modification date)
-- Resolution (e.g., 1920x1080)
-- Duration brackets (Under 30s, Under 1min, 2-5min, etc.)
+## Requirements
 
-### 2. SongSort
+- Rust 1.70+ to build
+- [ffmpeg](https://ffmpeg.org/) (includes `ffprobe`) for `clipshow`, `clipsort`, `flac2mp3`, `quickgif`, and parts of `songsort`
+- [ImageMagick](https://imagemagick.org/) for `clipshow` and `pic2png`
+- [gifski](https://github.com/ImageOptim/gifski) for `quickgif`
+- [7-Zip](https://www.7-zip.org/) (`7z` on your PATH) for `unbox`
+- [beets](https://beets.io/) is optional, for one `songsort` stage
 
-Organizes music files by artist and album using metadata tags.
-Supports: MP3, FLAC, WAV, M4A, OGG, Opus, WMA, AAC
-
-### 3. FLAC2MP3
-
-Batch converts FLAC and WAV files to MP3 (320kbps) while preserving metadata.
-Uses parallel processing for speed.
-
-### 4. Unbox
-
-Extracts archives (RAR, ZIP, 7Z) using 7zip.
-Supports batch extraction with optional cleanup.
-
-## Getting Started
-
-### Prerequisites
-
-- Rust 1.70+
-- Cargo
-- ffmpeg and ffprobe (for video/audio processing)
-- 7zip (for archive extraction)
-
-### CLI Tools
-
-Build all CLI tools:
+## Build
 
 ```bash
 cargo build --release
 ```
 
-Run a specific tool:
+The executables are in `target/release/`. On Windows each one ends in `.exe`.
+
+A single tool, without compiling the rest:
 
 ```bash
-cargo run --release --bin songsort
-cargo run --release --bin clipsort
-cargo run --release --bin flac2mp3
-cargo run --release --bin unbox
+cargo build --release --bin songsort --no-default-features --features songsort
 ```
 
-### GUI Application
+## Releases
 
-The Tauri-based GUI provides a visual interface for all tools:
+Push a version tag, or publish a GitHub release. The release workflow builds every tool on Windows and attaches a separate executable for each one, including `pegboard.exe`.
 
 ```bash
-cd pegboard-ui
-bun install
-bun run tauri dev
+git tag v0.2.0
+git push origin v0.2.0
 ```
-
-See [`pegboard-ui/README.md`](pegboard-ui/README.md) for more details.
-
-## Development
-
-This workspace uses shared dependencies defined in the root `Cargo.toml`.
-
-To add new tools:
-
-1. Add the binary to `pegboard-tools/Cargo.toml`
-2. Create the source file in `pegboard-tools/src/`
-3. Export functionality in `pegboard-tools/src/lib.rs`
-4. Add Tauri commands in `pegboard-ui/src-tauri/src/lib.rs`
-5. Add UI elements in `pegboard-ui/src/`
 
 ## License
 
-[Add your license here]
+MIT

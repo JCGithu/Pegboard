@@ -1,0 +1,23 @@
+{
+  "rust-analyzer.linkedProjects": ["./Cargo.toml"],
+  "rust-analyzer.cargo.features": "all",
+
+  "files.watcherExclude": {
+    "**/target/**": true
+  },
+  "files.exclude": {
+    "**/.git": true,
+    "**/target": false
+  },
+
+  "editor.formatOnSave": true,
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.formatOnSave": true
+  },
+
+  "search.exclude": {
+    "**/target": true,
+    "**/Cargo.lock": true
+  }
+}
