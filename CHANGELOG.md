@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pegboard -d` lists external commands, including any that are not installed and the tools that call them
 
 ### Removed
+- `beet` import stage from `songsort`
 - Tauri / Svelte UI. The screens called placeholder functions and never ran the tools
 - `filmsort`, which was only notes
 - `songsort_V1`, an earlier copy of `songsort`

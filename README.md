@@ -31,7 +31,6 @@ Run `pegboard` with no arguments and it asks which tool to use. `pegboard songso
 - [ImageMagick](https://imagemagick.org/) for `clipshow` and `pic2png`
 - [gifski](https://github.com/ImageOptim/gifski) for `quickgif`
 - [7-Zip](https://www.7-zip.org/) (`7z` on your PATH) for `unbox`
-- [beets](https://beets.io/) is optional, for one `songsort` stage
 
 ## Build
 

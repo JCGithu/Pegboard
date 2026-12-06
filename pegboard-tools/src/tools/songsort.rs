@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Instant;
 use walkdir::WalkDir;
 
@@ -86,7 +86,6 @@ fn sync_files_by_folder_tags_from_disk(state: &mut SongsortState) {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum SongsortStage {
-    BeetImport,
     BasicTagFormattingAndCorrecting,
     ExtractTagsFromUntaggedFiles,
     FileOrganization,
@@ -153,31 +152,17 @@ impl SongsortState {
 }
 
 impl SongsortStage {
-    fn is_beet_installed() -> bool {
-        Command::new("beet")
-            .arg("--version")
-            .output()
-            .map(|output| output.status.success())
-            .unwrap_or(false)
-    }
-
     fn selectable_stages() -> Vec<SongsortStage> {
-        let mut stages = Vec::new();
-        if Self::is_beet_installed() {
-            stages.push(SongsortStage::BeetImport);
-        }
-        stages.extend(vec![
+        vec![
             SongsortStage::BasicTagFormattingAndCorrecting,
             SongsortStage::ExtractTagsFromUntaggedFiles,
             SongsortStage::FileOrganization,
             SongsortStage::EmptyFolderCleanup,
-        ]);
-        stages
+        ]
     }
 
-    fn name(&self, _beet_installed: bool) -> String {
+    fn name(&self) -> String {
         match self {
-            SongsortStage::BeetImport => "Run 'beet' for tag checking".to_string(),
             SongsortStage::BasicTagFormattingAndCorrecting => {
                 "Basic tag formatting and correcting".to_string()
             }
@@ -195,12 +180,8 @@ pub fn run() -> io::Result<()> {
     report::scanning(&base_dir);
 
     // Present multi-select menu for selectable stages
-    let beet_installed = SongsortStage::is_beet_installed();
     let selectable_stages = SongsortStage::selectable_stages();
-    let stage_options: Vec<String> = selectable_stages
-        .iter()
-        .map(|s| s.name(beet_installed))
-        .collect();
+    let stage_options: Vec<String> = selectable_stages.iter().map(|s| s.name()).collect();
     let default_selections: Vec<usize> = (0..selectable_stages.len()).collect();
 
     let selected_strings = MultiSelect::new(
@@ -215,7 +196,7 @@ pub fn run() -> io::Result<()> {
             // Map selected strings back to stages by matching names
             selectable_stages
                 .into_iter()
-                .filter(|stage| selected.contains(&stage.name(beet_installed)))
+                .filter(|stage| selected.contains(&stage.name()))
                 .collect::<HashSet<_>>()
         }
         Err(_) => {
@@ -225,7 +206,6 @@ pub fn run() -> io::Result<()> {
     };
 
     let mut state = SongsortState::new(base_dir, selected_stages);
-    stage_beet_import(&mut state)?;
     stage_collect_audio_files(&mut state)?;
     stage_filename_extract_in_library(&mut state)?;
     stage_basic_tag_formatting_and_correcting(&mut state)?;
@@ -235,28 +215,6 @@ pub fn run() -> io::Result<()> {
     stage_empty_folder_cleanup(&mut state)?;
 
     report::done();
-    Ok(())
-}
-
-// Stage (Optional): Run beet import for tag checking
-fn stage_beet_import(state: &mut SongsortState) -> io::Result<()> {
-    check_stage!(state, SongsortStage::BeetImport);
-
-    let status = Command::new("beet")
-        .arg("import")
-        .arg(".")
-        .current_dir(&state.base_dir)
-        .stdin(Stdio::inherit())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .status()?;
-
-    if status.success() {
-        report::success("Beet import completed successfully");
-    } else {
-        report::warn(&format!("Beet import exited with status: {}", status));
-    }
-
     Ok(())
 }
 
