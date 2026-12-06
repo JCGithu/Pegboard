@@ -15,7 +15,7 @@ Small command-line tools for sorting and converting media. Each tool is its own 
 | `pic2png` | Convert images to PNG |
 | `picsort` | Sort photos by date and location |
 | `quickgif` | Convert a video to a GIF |
-| `quickhevc` | Encode MP4 to HEVC and remux it to MP4 |
+| `quickhevc` | Encode MP4 to HEVC and remux it to MP4. Skips clips that are already H.265, copies metadata the encode dropped, and flattens a mid-clip timeline first |
 | `redact` | Blank out words and copy the result to the clipboard |
 | `songsort` | Sort music by artist and album |
 | `unbox` | Extract RAR, ZIP, and 7Z archives |
