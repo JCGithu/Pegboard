@@ -22,6 +22,8 @@ Small command-line tools for sorting and converting media. Each tool is its own 
 
 Run `pegboard` with no arguments and it asks which tool to use. `pegboard songsort` (and the same for the other names) skips the menu. Arguments after the tool name are passed through, so `pegboard quickgif clip.mp4 --fps 15` behaves like `quickgif clip.mp4 --fps 15`.
 
+`pegboard -d` (also `-deps` or `--dependencies`) checks the external commands those tools call and lists which ones are missing.
+
 ## Requirements
 
 - Rust 1.70+ to build

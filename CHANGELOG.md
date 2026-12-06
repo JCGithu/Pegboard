@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `quickhevc` encodes MP4 files to HEVC and remuxes them back to MP4
 - `quickhevc` flattens a mid-clip edit list (`-avoid_negative_ts make_zero -use_editlist 0`) before encoding, and again on the finished MP4 when that file still needs it
 - `quickhevc` probes the source metadata, writes back anything missing from the H.265 file, and skips clips that are already H.265
+- `pegboard -d` lists external commands, including any that are not installed and the tools that call them
 
 ### Removed
 - Tauri / Svelte UI. The screens called placeholder functions and never ran the tools
