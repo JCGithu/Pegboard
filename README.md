@@ -6,6 +6,8 @@ Small command-line tools for sorting and converting media. Each tool is its own 
 
 | Tool | What it does |
 | --- | --- |
+| `audioextract` | Extract each audio stream to a WAV |
+| `clipcut` | Cut a clip after previewing a proxy |
 | `clipshow` | Build a slideshow from images and video clips |
 | `clipsort` | Sort video clips by date, resolution, and duration |
 | `defolder` | Move nested files up and clear empty folders |
@@ -13,6 +15,7 @@ Small command-line tools for sorting and converting media. Each tool is its own 
 | `pic2png` | Convert images to PNG |
 | `picsort` | Sort photos by date and location |
 | `quickgif` | Convert a video to a GIF |
+| `quickhevc` | Encode MP4 to HEVC and remux it to MP4 |
 | `redact` | Blank out words and copy the result to the clipboard |
 | `songsort` | Sort music by artist and album |
 | `unbox` | Extract RAR, ZIP, and 7Z archives |
@@ -22,7 +25,7 @@ Run `pegboard` with no arguments and it asks which tool to use. `pegboard songso
 ## Requirements
 
 - Rust 1.70+ to build
-- [ffmpeg](https://ffmpeg.org/) (includes `ffprobe`) for `clipshow`, `clipsort`, `flac2mp3`, `quickgif`, and parts of `songsort`
+- [ffmpeg](https://ffmpeg.org/) (includes `ffprobe` and `ffplay`) for `audioextract`, `clipcut`, `clipshow`, `clipsort`, `flac2mp3`, `quickgif`, `quickhevc`, and parts of `songsort`. `quickhevc` needs an NVIDIA GPU because it encodes with `hevc_nvenc`.
 - [ImageMagick](https://imagemagick.org/) for `clipshow` and `pic2png`
 - [gifski](https://github.com/ImageOptim/gifski) for `quickgif`
 - [7-Zip](https://www.7-zip.org/) (`7z` on your PATH) for `unbox`

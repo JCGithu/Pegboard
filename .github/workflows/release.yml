@@ -38,6 +38,8 @@ jobs:
           $tag = "${{ github.ref_name }}"
           $files = @(
             "target/release/pegboard.exe",
+            "target/release/audioextract.exe",
+            "target/release/clipcut.exe",
             "target/release/clipshow.exe",
             "target/release/clipsort.exe",
             "target/release/defolder.exe",
@@ -45,6 +47,7 @@ jobs:
             "target/release/pic2png.exe",
             "target/release/picsort.exe",
             "target/release/quickgif.exe",
+            "target/release/quickhevc.exe",
             "target/release/redact.exe",
             "target/release/songsort.exe",
             "target/release/unbox.exe"

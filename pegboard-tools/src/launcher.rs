@@ -1,6 +1,7 @@
 use crate::report;
 use crate::tools::{
-    clipshow, clipsort, defolder, flac2mp3, pic2png, picsort, quickgif, redact, songsort, unbox,
+    audioextract, clipcut, clipshow, clipsort, defolder, flac2mp3, pic2png, picsort, quickgif,
+    quickhevc, redact, songsort, unbox,
 };
 use inquire::Select;
 use std::io::{self, Write};
@@ -12,6 +13,16 @@ struct Tool {
 }
 
 const TOOLS: &[Tool] = &[
+    Tool {
+        name: "audioextract",
+        summary: "Extract each audio stream to a WAV",
+        run: audioextract::run,
+    },
+    Tool {
+        name: "clipcut",
+        summary: "Cut a clip after previewing a proxy",
+        run: clipcut::run,
+    },
     Tool {
         name: "clipshow",
         summary: "Build a slideshow from images and video clips",
@@ -46,6 +57,11 @@ const TOOLS: &[Tool] = &[
         name: "quickgif",
         summary: "Convert a video to a GIF",
         run: quickgif::run,
+    },
+    Tool {
+        name: "quickhevc",
+        summary: "Encode MP4 to HEVC and remux it to MP4",
+        run: quickhevc::run,
     },
     Tool {
         name: "redact",
@@ -87,7 +103,7 @@ pub fn run() -> io::Result<()> {
 fn interactive() -> io::Result<()> {
     let labels: Vec<String> = TOOLS
         .iter()
-        .map(|tool| format!("{:<10} {}", tool.name, tool.summary))
+        .map(|tool| format!("{:<13} {}", tool.name, tool.summary))
         .collect();
 
     match Select::new("What would you like to use?", labels).prompt() {
@@ -120,6 +136,6 @@ fn print_help(out: &mut impl Write) {
     let _ = writeln!(out);
     let _ = writeln!(out, "Tools:");
     for tool in TOOLS {
-        let _ = writeln!(out, "  {:<10} {}", tool.name, tool.summary);
+        let _ = writeln!(out, "  {:<13} {}", tool.name, tool.summary);
     }
 }

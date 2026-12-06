@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `pegboard` launcher that asks which tool to run, or runs one by name
 - Windows release builds that attach one `.exe` per tool
+- `audioextract` pulls each audio stream out to a WAV file
+- `clipcut` previews a time range, then copies that range from the original
+- `quickhevc` encodes MP4 files to HEVC and remuxes them back to MP4
 
 ### Removed
 - Tauri / Svelte UI. The screens called placeholder functions and never ran the tools

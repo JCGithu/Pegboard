@@ -17,6 +17,8 @@ path = "src/lib.rs"
 default = ["pegboard"]
 # One binary that asks which tool to run, then runs it.
 pegboard = [
+    "audioextract",
+    "clipcut",
     "clipshow",
     "clipsort",
     "defolder",
@@ -24,6 +26,7 @@ pegboard = [
     "pic2png",
     "picsort",
     "quickgif",
+    "quickhevc",
     "redact",
     "report",
     "songsort",
@@ -35,6 +38,8 @@ report = ["dep:colored"]
 # Per-binary features: enable only what each binary needs.
 # Minimal build (avoids building unused deps for other tools):
 #   cargo build --bin clipshow --no-default-features --features clipshow
+audioextract = ["report", "dep:inquire"]
+clipcut = ["report", "dep:inquire"]
 clipshow = ["dep:walkdir", "report"]
 unbox = ["dep:walkdir"]
 flac2mp3 = ["dep:walkdir", "dep:colored", "dep:rayon"]
@@ -45,6 +50,7 @@ redact = ["dep:clipboard-rs", "dep:inquire"]
 picsort = ["dep:walkdir", "dep:chrono", "dep:colored", "dep:country-boundaries", "dep:inquire", "dep:nom-exif", "dep:rust_iso3166"]
 pic2png = ["dep:walkdir", "dep:colored", "dep:inquire"]
 quickgif = ["report", "dep:inquire"]
+quickhevc = ["report"]
 
 [dependencies]
 # Required by lib (utils) only
@@ -66,6 +72,16 @@ clipboard-rs = { workspace = true, optional = true }
 name = "pegboard"
 path = "src/bin/pegboard.rs"
 required-features = ["pegboard"]
+
+[[bin]]
+name = "audioextract"
+path = "src/bin/audioextract.rs"
+required-features = ["audioextract"]
+
+[[bin]]
+name = "clipcut"
+path = "src/bin/clipcut.rs"
+required-features = ["clipcut"]
 
 [[bin]]
 name = "clipshow"
@@ -101,6 +117,11 @@ required-features = ["picsort"]
 name = "quickgif"
 path = "src/bin/quickgif.rs"
 required-features = ["quickgif"]
+
+[[bin]]
+name = "quickhevc"
+path = "src/bin/quickhevc.rs"
+required-features = ["quickhevc"]
 
 [[bin]]
 name = "redact"

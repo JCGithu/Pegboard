@@ -1,3 +1,7 @@
+#[cfg(feature = "audioextract")]
+pub mod audioextract;
+#[cfg(feature = "clipcut")]
+pub mod clipcut;
 #[cfg(feature = "clipshow")]
 pub mod clipshow;
 #[cfg(feature = "clipsort")]
@@ -12,6 +16,8 @@ pub mod pic2png;
 pub mod picsort;
 #[cfg(feature = "quickgif")]
 pub mod quickgif;
+#[cfg(feature = "quickhevc")]
+pub mod quickhevc;
 #[cfg(feature = "redact")]
 pub mod redact;
 #[cfg(feature = "songsort")]
