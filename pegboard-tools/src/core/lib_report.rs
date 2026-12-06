@@ -21,10 +21,7 @@ pub fn progress(current: usize, total: usize) {
     } else {
         0.0
     };
-    println!(
-        "  Processed {} / {} files ({:.1}%)",
-        current, total, pct
-    );
+    println!("  Processed {} / {} files ({:.1}%)", current, total, pct);
 }
 
 pub fn title(text: &str) {
@@ -45,7 +42,12 @@ pub fn info_indent(msg: &str) {
 // Results
 
 pub fn moved(path: &Path) {
-    println!("→ Moved: {}", path.display());
+    let label = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| path.display().to_string());
+    println!("→ Moved: {}", label);
 }
 
 fn action_done(label: &str, detail: &str) {
@@ -132,7 +134,10 @@ pub fn error_action(action: &str, detail: &str) {
 pub fn error_path(action: &str, path: &Path, cause: Option<&dyn std::fmt::Display>) {
     #[cfg(feature = "report")]
     {
-        eprintln!("{}", format!("Failed to {}: {}", action, path.display()).red());
+        eprintln!(
+            "{}",
+            format!("Failed to {}: {}", action, path.display()).red()
+        );
         if let Some(c) = cause {
             eprintln!("  {}", c);
         }

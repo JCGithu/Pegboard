@@ -1,14 +1,13 @@
+use crate::report;
+use crate::utils;
+use crate::utils::remove_empty_folders;
 use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use country_boundaries::{CountryBoundaries, LatLon, BOUNDARIES_ODBL_360X180};
 use inquire::Confirm;
 use nom_exif::{EntryValue, Exif, ExifIter, ExifTag, MediaParser, MediaSource};
-use pegboard_tools::report;
-use pegboard_tools::utils;
-use pegboard_tools::utils::remove_empty_folders;
 use regex::Regex;
 use rust_iso3166;
 use std::collections::{HashMap, VecDeque};
-use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -184,8 +183,8 @@ impl ExtractionStats {
     }
 }
 
-fn main() -> io::Result<()> {
-    let args: Vec<String> = env::args().skip(1).collect();
+pub fn run() -> io::Result<()> {
+    let args = utils::cli_args("picsort");
 
     let (base_dir, flags) = utils::parse_args(&args, utils::PEGBOARD_FLAGS)?;
     let dry_run = flags.get("dry").map_or(false, |flag| flag.is_set);
@@ -680,6 +679,7 @@ fn find_available_filename(path: &Path, max_attempts: u32) -> io::Result<Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
     use std::path::{Path, PathBuf};
 
     struct DirGuard {
@@ -714,7 +714,7 @@ mod tests {
 
         let _guard = DirGuard::change_to(&base_path)?;
 
-        let result = super::main();
+        let result = super::run();
 
         result
     }

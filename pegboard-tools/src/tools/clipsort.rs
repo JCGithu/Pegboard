@@ -1,6 +1,7 @@
+use crate::report;
+use crate::utils::confirm_file_exists;
 use chrono::{DateTime, Datelike, Utc};
 use inquire::Confirm;
-use pegboard_tools::report;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -24,7 +25,7 @@ const MONTH_NAMES: &[&str] = &[
     "December",
 ];
 
-fn main() -> io::Result<()> {
+pub fn run() -> io::Result<()> {
     let base_dir = std::env::current_dir()?;
     report::scanning(&base_dir);
 
@@ -132,7 +133,7 @@ fn main() -> io::Result<()> {
                 let filename = file_path.file_name().unwrap();
                 let expected_path = duration_folder.join(filename);
 
-                if fs::canonicalize(&expected_path).ok() == fs::canonicalize(file_path).ok() {
+                if confirm_file_exists(file_path, &expected_path)? {
                     continue;
                 }
 

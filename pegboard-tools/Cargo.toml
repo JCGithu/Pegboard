@@ -2,28 +2,33 @@
 name = "pegboard-tools"
 version = "0.1.0"
 edition = "2021"
-description = "CLI tools and library for media organization"
+description = "CLI tools for sorting and converting media"
 license = "MIT"
 repository = "https://github.com/yourusername/pegboard"
 keywords = ["media", "organization", "cli", "ffmpeg"]
 categories = ["command-line-utilities", "multimedia"]
+autobins = false
 
 [lib]
 name = "pegboard_tools"
 path = "src/lib.rs"
 
 [features]
-default = [
+default = ["pegboard"]
+# One binary that asks which tool to run, then runs it.
+pegboard = [
     "clipshow",
     "clipsort",
     "defolder",
     "flac2mp3",
     "pic2png",
     "picsort",
+    "quickgif",
     "redact",
     "report",
     "songsort",
     "unbox",
+    "dep:inquire",
 ]
 # Consistent CLI styling (errors, success, info) for all tools
 report = ["dep:colored"]
@@ -36,9 +41,10 @@ flac2mp3 = ["dep:walkdir", "dep:colored", "dep:rayon"]
 songsort = ["dep:walkdir", "dep:colored", "dep:id3", "dep:inquire", "dep:rayon"]
 clipsort = ["dep:walkdir", "dep:chrono", "dep:colored", "dep:inquire"]
 defolder = ["dep:walkdir", "dep:colored", "dep:inquire"]
-redact = ["dep:clipboard-rs"]
+redact = ["dep:clipboard-rs", "dep:inquire"]
 picsort = ["dep:walkdir", "dep:chrono", "dep:colored", "dep:country-boundaries", "dep:inquire", "dep:nom-exif", "dep:rust_iso3166"]
 pic2png = ["dep:walkdir", "dep:colored", "dep:inquire"]
+quickgif = ["report", "dep:inquire"]
 
 [dependencies]
 # Required by lib (utils) only
@@ -57,37 +63,56 @@ rust_iso3166 = { workspace = true, optional = true }
 clipboard-rs = { workspace = true, optional = true }
 
 [[bin]]
-name = "songsort"
-path = "src/songsort.rs"
-
-[[bin]]
-name = "clipsort"
-path = "src/clipsort.rs"
-
-[[bin]]
-name = "flac2mp3"
-path = "src/flac2mp3.rs"
-
-[[bin]]
-name = "unbox"
-path = "src/unbox.rs"
-
-[[bin]]
-name = "picsort"
-path = "src/picsort.rs"
-
-[[bin]]
-name = "redact"
-path = "src/redact.rs"
-
-[[bin]]
-name = "defolder"
-path = "src/defolder.rs"
+name = "pegboard"
+path = "src/bin/pegboard.rs"
+required-features = ["pegboard"]
 
 [[bin]]
 name = "clipshow"
-path = "src/clipshow.rs"
+path = "src/bin/clipshow.rs"
+required-features = ["clipshow"]
+
+[[bin]]
+name = "clipsort"
+path = "src/bin/clipsort.rs"
+required-features = ["clipsort"]
+
+[[bin]]
+name = "defolder"
+path = "src/bin/defolder.rs"
+required-features = ["defolder"]
+
+[[bin]]
+name = "flac2mp3"
+path = "src/bin/flac2mp3.rs"
+required-features = ["flac2mp3"]
 
 [[bin]]
 name = "pic2png"
-path = "src/pic2png.rs"
+path = "src/bin/pic2png.rs"
+required-features = ["pic2png"]
+
+[[bin]]
+name = "picsort"
+path = "src/bin/picsort.rs"
+required-features = ["picsort"]
+
+[[bin]]
+name = "quickgif"
+path = "src/bin/quickgif.rs"
+required-features = ["quickgif"]
+
+[[bin]]
+name = "redact"
+path = "src/bin/redact.rs"
+required-features = ["redact"]
+
+[[bin]]
+name = "songsort"
+path = "src/bin/songsort.rs"
+required-features = ["songsort"]
+
+[[bin]]
+name = "unbox"
+path = "src/bin/unbox.rs"
+required-features = ["unbox"]

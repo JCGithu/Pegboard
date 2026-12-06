@@ -1,23 +1,25 @@
+use crate::report;
+use crate::utils::remove_empty_folders;
 use inquire::Confirm;
 use inquire::Select;
-use pegboard_tools::report;
-use pegboard_tools::utils::remove_empty_folders;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
-fn main() -> io::Result<()> {
+pub fn run() -> io::Result<()> {
     let base_dir = std::env::current_dir()?;
     report::scanning(&base_dir);
 
-    // Ask user to choose between root or sub-folder
-    let move_option = Select::new(
+    let move_option = match Select::new(
         "Move files to root or sub-folder?",
         vec!["root", "sub-folder"],
     )
     .prompt()
-    .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "Invalid selection"))?;
+    {
+        Ok(choice) => choice,
+        Err(_) => return Ok(()), // treat cancel/interrupt as quiet exit
+    };
 
     match move_option {
         "root" => move_all_to_root(&base_dir)?,
@@ -25,8 +27,8 @@ fn main() -> io::Result<()> {
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "Invalid option",
-            ))
+                "Unexpected move option",
+            ));
         }
     }
 
@@ -37,7 +39,6 @@ fn main() -> io::Result<()> {
         .unwrap_or(false);
 
     if delete_empty {
-        report::info("Removing empty directories...");
         remove_empty_folders(&base_dir, &base_dir)?;
     }
 
@@ -131,7 +132,10 @@ fn move_to_parent(base_dir: &Path) -> io::Result<()> {
         }
     }
 
-    report::info_indent(&format!("Moved {} files to parent directories", moved_count));
+    report::info_indent(&format!(
+        "Moved {} files to parent directories",
+        moved_count
+    ));
     Ok(())
 }
 

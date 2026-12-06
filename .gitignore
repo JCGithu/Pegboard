@@ -1,11 +1,13 @@
+# Rust / Cargo
 /target
-/pegboard-ui/build
-/pegboard-ui/node_modules
-/pegboard-ui/.DS_Store
-/pegboard-ui/.svelte-kit
-/pegboard-ui/package
-/pegboard-ui/.env
-/pegboard-ui/.env.*
-/pegboard-ui/.env.example
-/pegboard-ui/vite.config.js.timestamp-*
-/pegboard-ui/vite.config.ts.timestamp-*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/settings.json
+*.swp
+*.swo
+*~

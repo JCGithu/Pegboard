@@ -1,10 +1,6 @@
-//! Convert images in a folder to PNG using ImageMagick.
-//! Scans for image formats, lets the user choose which to convert, then optionally
-//! prompts to delete originals after successful conversion.
-
+use crate::report;
+use crate::utils::command_available;
 use inquire::{Confirm, MultiSelect};
-use pegboard_tools::report;
-use pegboard_tools::utils::is_command_available;
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,7 +12,7 @@ const IMAGE_EXTENSIONS: &[&str] = &[
     "heic", "heif", "jpg", "jpeg", "tiff", "tif", "bmp", "webp", "gif", "ico", "tga", "ppm", "pgm",
 ];
 
-fn main() -> io::Result<()> {
+pub fn run() -> io::Result<()> {
     let base_dir = std::env::current_dir()?;
 
     let magick = find_imagemagick().ok_or_else(|| {
@@ -63,7 +59,9 @@ fn main() -> io::Result<()> {
     let to_convert: Vec<PathBuf> = selected
         .iter()
         .filter_map(|s| {
-            let ext = s.strip_prefix('.').and_then(|t| t.split_whitespace().next())?;
+            let ext = s
+                .strip_prefix('.')
+                .and_then(|t| t.split_whitespace().next())?;
             by_ext.get(ext).map(|v| v.as_slice())
         })
         .flatten()
@@ -155,9 +153,9 @@ fn scan_image_files(dir: &Path) -> HashMap<String, Vec<PathBuf>> {
 
 /// Prefer `magick` (ImageMagick 7), fall back to `convert` (ImageMagick 6).
 fn find_imagemagick() -> Option<String> {
-    if is_command_available("magick") {
+    if command_available("magick") {
         Some("magick".to_string())
-    } else if is_command_available("convert") {
+    } else if command_available("convert") {
         Some("convert".to_string())
     } else {
         None

@@ -2,8 +2,10 @@
 // Requires ImageMagick: images are converted to PNG with -auto-orient; video clips are included as-is at full length.
 // Defaults: 1080p, images resized to fit, 15 seconds per image; videos play in full.
 
-use pegboard_tools::report;
-use pegboard_tools::utils::{is_command_available, parse_args, user_prompt, FlagResult, FlagSpec};
+use crate::report;
+use crate::utils::{
+    check_dependencies, command_available, parse_args, user_prompt, FlagResult, FlagSpec,
+};
 use std::env;
 use std::fs;
 use std::io::{self, Write};
@@ -78,16 +80,11 @@ enum FadeMode {
     DipWhite,
 }
 
-fn main() -> io::Result<()> {
-    let args: Vec<String> = env::args().skip(1).collect();
+pub fn run() -> io::Result<()> {
+    let args = crate::utils::cli_args("clipshow");
     let (base_dir, flags) = parse_args(&args, CLIPSHOW_FLAGS)?;
 
-    if !is_command_available("ffmpeg") {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "ffmpeg is required but not found in PATH. Please install ffmpeg.",
-        ));
-    }
+    check_dependencies(&["ffmpeg"], None)?;
     let magick = imagemagick_cmd().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
@@ -113,7 +110,11 @@ fn main() -> io::Result<()> {
         duration_secs,
         fps,
         output_path.display(),
-        if show_number { ", segment numbers on" } else { "" }
+        if show_number {
+            ", segment numbers on"
+        } else {
+            ""
+        }
     ));
     if dry {
         report::info("(dry run – no output file will be written)");
@@ -157,11 +158,8 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
-    if n_videos > 0 && !is_command_available("ffprobe") {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "ffprobe is required for video clips but not found in PATH (usually bundled with ffmpeg).",
-        ));
+    if n_videos > 0 {
+        check_dependencies(&["ffprobe"], None)?;
     }
 
     let keep_pngs =
@@ -220,9 +218,8 @@ fn main() -> io::Result<()> {
     } else {
         // Images-only or videos-only: concat demuxer works (one stream type).
         // For images-only with Cross and small count, use xfade.
-        let use_crossfade = n_images > 0
-            && fade_mode == FadeMode::Cross
-            && segments.len() <= CROSSFADE_MAX_IMAGES;
+        let use_crossfade =
+            n_images > 0 && fade_mode == FadeMode::Cross && segments.len() <= CROSSFADE_MAX_IMAGES;
         let s = if use_crossfade {
             let dir = base_dir.join(".clipshow_intermediates");
             fs::create_dir_all(&dir)?;
@@ -238,12 +235,14 @@ fn main() -> io::Result<()> {
                 0,
             )?;
             if status.success() {
-                fs::rename(&out, &output_path).or_else(|_| fs::copy(&out, &output_path).map(|_| ()))?;
+                fs::rename(&out, &output_path)
+                    .or_else(|_| fs::copy(&out, &output_path).map(|_| ()))?;
                 let _ = fs::remove_dir_all(&dir);
             }
             status
         } else {
-            if n_images > 0 && fade_mode == FadeMode::Cross && segments.len() > CROSSFADE_MAX_IMAGES {
+            if n_images > 0 && fade_mode == FadeMode::Cross && segments.len() > CROSSFADE_MAX_IMAGES
+            {
                 report::warn(&format!(
                     "Crossfade skipped ({} images > max {}); using no fade.",
                     segments.len(),
@@ -253,17 +252,17 @@ fn main() -> io::Result<()> {
             let concat_list_path = base_dir.join(".clipshow_concat_list.txt");
             write_concat_list_segments_demuxer(&concat_list_path, &segments, &base_dir)?;
             let s = run_ffmpeg_concat_demuxer(
-            &concat_list_path,
-            n_images > 0,
-            &scale_pad,
-            fps,
-            &output_path,
-            logging,
-            fade_mode,
-            show_number,
-            0,
-            &segments,
-        )?;
+                &concat_list_path,
+                n_images > 0,
+                &scale_pad,
+                fps,
+                &output_path,
+                logging,
+                fade_mode,
+                show_number,
+                0,
+                &segments,
+            )?;
             let _ = fs::remove_file(&concat_list_path);
             s
         };
@@ -406,10 +405,10 @@ fn collect_heic_heif(dir: &Path) -> io::Result<Vec<PathBuf>> {
 
 /// Prefer "magick" (ImageMagick 7), fall back to "convert" (ImageMagick 6).
 fn imagemagick_cmd() -> Option<String> {
-    if is_command_available("magick") {
+    if command_available("magick") {
         return Some("magick".to_string());
     }
-    if is_command_available("convert") {
+    if command_available("convert") {
         return Some("convert".to_string());
     }
     None
@@ -551,10 +550,7 @@ fn run_ffmpeg_concat_demuxer(
             .arg("-f")
             .arg("lavfi")
             .arg("-i")
-            .arg(format!(
-                "anullsrc=r={}:cl=stereo",
-                AUDIO_SAMPLE_RATE
-            ))
+            .arg(format!("anullsrc=r={}:cl=stereo", AUDIO_SAMPLE_RATE))
             .arg("-t")
             .arg(total_dur.to_string());
     }
@@ -682,10 +678,21 @@ fn run_ffmpeg_encode_segments_then_concat(
         let out = dir.join(format!("group_{:04}.mp4", g));
         let status = if *is_video {
             // Video group: encode each video, concat. (Videos may differ in format.)
-            encode_video_group(group_segments, scale_pad, fps, &out, base_dir, logging, fade_mode, show_number, *start)?
+            encode_video_group(
+                group_segments,
+                scale_pad,
+                fps,
+                &out,
+                base_dir,
+                logging,
+                fade_mode,
+                show_number,
+                *start,
+            )?
         } else {
             // Image group: concat demuxer, or concat filter with xfade when Cross and small.
-            let use_crossfade = fade_mode == FadeMode::Cross && group_segments.len() <= CROSSFADE_MAX_IMAGES;
+            let use_crossfade =
+                fade_mode == FadeMode::Cross && group_segments.len() <= CROSSFADE_MAX_IMAGES;
             if use_crossfade {
                 run_ffmpeg_image_group_crossfade(
                     group_segments,
@@ -708,23 +715,28 @@ fn run_ffmpeg_encode_segments_then_concat(
                 let concat_list = dir.join(format!("group_{:04}_list.txt", g));
                 write_concat_list_segments_demuxer(&concat_list, group_segments, base_dir)?;
                 run_ffmpeg_concat_demuxer(
-                &concat_list,
-                true,
-                scale_pad,
-                fps,
-                &out,
-                logging,
-                fade_mode,
-                show_number,
-                *start,
-                group_segments,
-            )?
+                    &concat_list,
+                    true,
+                    scale_pad,
+                    fps,
+                    &out,
+                    logging,
+                    fade_mode,
+                    show_number,
+                    *start,
+                    group_segments,
+                )?
             }
         };
         if !status.success() || !out.exists() {
             return Err(io::Error::new(
                 io::ErrorKind::Other,
-                format!("ffmpeg failed for group {} (segments {}-{})", g + 1, start + 1, end),
+                format!(
+                    "ffmpeg failed for group {} (segments {}-{})",
+                    g + 1,
+                    start + 1,
+                    end
+                ),
             ));
         }
         group_paths.push(out);
@@ -797,13 +809,14 @@ fn run_ffmpeg_image_group_crossfade(
             .arg(path);
     }
     let font = drawtext_fontfile();
-    let font_prefix = if font.is_empty() { String::new() } else { format!("{}:", font) };
+    let font_prefix = if font.is_empty() {
+        String::new()
+    } else {
+        format!("{}:", font)
+    };
     let mut filter_parts: Vec<String> = Vec::with_capacity(n + 5);
     for (i, (_path, dur, _)) in segments.iter().enumerate() {
-        let mut chain = format!(
-            "[{}:v]{},trim=0:{},setpts=PTS-STARTPTS",
-            i, scale_pad, dur
-        );
+        let mut chain = format!("[{}:v]{},trim=0:{},setpts=PTS-STARTPTS", i, scale_pad, dur);
         if show_number {
             let num = segment_num_offset + i + 1;
             chain.push_str(&format!(

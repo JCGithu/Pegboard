@@ -1,9 +1,9 @@
-// Library interface for pegboard-tools
-// This exposes the main functionality for use by the Tauri GUI
-
-use std::error::Error;
-
 mod core;
+
+#[cfg(feature = "pegboard")]
+mod launcher;
+
+pub mod tools;
 
 /// Shared utilities (args, prompts, flags, folder helpers, pattern detection).
 pub use core::lib_utils as utils;
@@ -12,62 +12,36 @@ pub use core::lib_utils as utils;
 /// Enable the "report" feature for colored output.
 pub use core::lib_report as report;
 
-/// Sort video clips by date, resolution, and duration
-/// Returns a summary of operations performed
-pub fn sort_clips(directory: &str) -> Result<String, Box<dyn Error>> {
-    // TODO: Extract logic from clipsort.rs main()
-    // For now, this is a placeholder that can be called from Tauri
-    Ok(format!("Would sort clips in: {}", directory))
-}
-
-/// Sort songs by artist and album
-/// Returns a summary of operations performed
-pub fn sort_songs(directory: &str) -> Result<String, Box<dyn Error>> {
-    // TODO: Extract logic from songsort.rs main()
-    Ok(format!("Would sort songs in: {}", directory))
-}
-
-/// Convert FLAC/WAV files to MP3
-/// Returns a summary of conversions performed
-pub fn convert_flac_to_mp3(
-    directory: &str,
-    delete_originals: bool,
-) -> Result<String, Box<dyn Error>> {
-    // TODO: Extract logic from flac2mp3.rs main()
-    Ok(format!(
-        "Would convert FLAC files in: {} (delete: {})",
-        directory, delete_originals
-    ))
-}
-
-/// Extract archives (rar, zip, 7z)
-/// Returns a summary of extractions performed
-pub fn extract_archives(
-    directory: &str,
-    overwrite: bool,
-    delete_after: bool,
-) -> Result<String, Box<dyn Error>> {
-    // TODO: Extract logic from unbox.rs main()
-    Ok(format!(
-        "Would extract archives in: {} (overwrite: {}, delete: {})",
-        directory, overwrite, delete_after
-    ))
-}
-
-/// Sort films by name and year
-/// Returns a summary of operations performed
-pub fn sort_films(directory: &str) -> Result<String, Box<dyn Error>> {
-    // TODO: Extract logic from filmsort.rs when implemented
-    Ok(format!("Would sort films in: {}", directory))
-}
+#[cfg(feature = "pegboard")]
+pub use launcher::run;
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::utils::{check_dependencies, command_available, format_file_size};
 
     #[test]
-    fn test_sort_clips() {
-        let result = sort_clips(".");
-        assert!(result.is_ok());
+    fn test_format_file_size() {
+        assert_eq!(format_file_size(0), "0 B");
+        assert_eq!(format_file_size(512), "512 B");
+        assert_eq!(format_file_size(1024), "1.00 KB");
+        assert_eq!(format_file_size(1536), "1.50 KB");
+        assert_eq!(format_file_size(10 * 1024 * 1024), "10.0 MB");
+        assert_eq!(format_file_size(5 * 1024 * 1024 * 1024), "5.00 GB");
+        assert_eq!(format_file_size(2 * 1024_u64.pow(4)), "2.00 TB");
+    }
+
+    #[test]
+    fn test_check_dependencies_required() {
+        let deps = check_dependencies(&["gifski"], None).unwrap();
+        assert_eq!(deps.is_available("gifski"), deps.ready());
+    }
+
+    #[test]
+    fn test_check_dependencies_optional_does_not_fail_when_missing() {
+        if command_available("gifski") {
+            let deps = check_dependencies(&["gifski"], Some(&["ffplay-not-a-real-cmd"])).unwrap();
+            assert!(deps.ready());
+            assert!(!deps.is_available("ffplay-not-a-real-cmd"));
+        }
     }
 }

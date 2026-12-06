@@ -1,7 +1,8 @@
-use pegboard_tools::report;
-use pegboard_tools::utils;
+use crate::report;
+use crate::utils;
 use rayon::prelude::*;
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::process::Command;
 use walkdir::WalkDir;
@@ -34,7 +35,7 @@ fn convert_flac_to_mp3(input_path: &Path, output_path: &Path) -> bool {
     }
 }
 
-fn main() {
+pub fn run() -> io::Result<()> {
     let delete_originals = utils::user_prompt("Delete original files?");
     let input_dir = Path::new(".");
 
@@ -67,4 +68,5 @@ fn main() {
                 }
             }
         });
+    Ok(())
 }

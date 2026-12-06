@@ -2,6 +2,7 @@
 
 use crate::report;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::io::{self, Write};
@@ -10,6 +11,29 @@ use which::which;
 
 // Re-export pattern types so existing `pegboard_tools::utils::{detect_pattern, PatternToken}` still works.
 pub use super::lib_patternMatch::{detect_pattern, PatternToken};
+
+/// Arguments meant for one tool.
+///
+/// `songsort --dry` returns `["--dry"]`.
+/// `pegboard songsort --dry` returns the same list, with the tool name removed.
+pub fn cli_args(tool: &str) -> Vec<String> {
+    let mut args: Vec<String> = env::args().skip(1).collect();
+    let launched_by_pegboard = env::args().next().is_some_and(|exe| {
+        Path::new(&exe)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .is_some_and(|stem| stem.eq_ignore_ascii_case("pegboard"))
+    });
+
+    if launched_by_pegboard
+        && args
+            .first()
+            .is_some_and(|arg| arg.eq_ignore_ascii_case(tool))
+    {
+        args.remove(0);
+    }
+    args
+}
 
 pub fn user_prompt(prompt: &str) -> bool {
     print!("{} [y/N] :", prompt);
@@ -138,9 +162,48 @@ pub fn parse_args(
     Ok((target_directory, parsed_flags))
 }
 
-#[allow(dead_code)]
-pub fn is_command_available(command: &str) -> bool {
+fn command_on_path(command: &str) -> bool {
     which(command).is_ok()
+}
+
+/// Check a single command on PATH without printing.
+pub fn command_available(command: &str) -> bool {
+    command_on_path(command)
+}
+
+/// Format a byte count as a human-readable size (B, KB, MB, GB, TB).
+pub fn format_file_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+
+    let unit = (bytes.max(1).ilog2() / 10).min(4) as usize;
+    if unit == 0 {
+        return format!("{bytes} {}", UNITS[0]);
+    }
+
+    let size = bytes as f64 / (1u64 << (unit * 10)) as f64;
+    let prec = usize::from(size < 10.0) + usize::from(size < 100.0);
+    format!("{size:.prec$} {}", UNITS[unit])
+}
+
+/// Read a file and return its size in human-readable form.
+pub fn file_size(path: &Path) -> io::Result<String> {
+    Ok(format_file_size(fs::metadata(path)?.len()))
+}
+
+pub fn confirm_file_exists(src: &Path, dst: &Path) -> io::Result<bool> {
+    if src == dst {
+        return Ok(true);
+    }
+    if !src.exists() {
+        return Ok(true);
+    }
+    if !dst.exists() {
+        return Ok(false);
+    }
+    match (fs::canonicalize(src), fs::canonicalize(dst)) {
+        (Ok(a), Ok(b)) => Ok(a == b),
+        _ => Ok(false),
+    }
 }
 
 pub fn remove_empty_folders(dir: &Path, base_dir: &Path) -> io::Result<()> {
@@ -157,11 +220,104 @@ pub fn remove_empty_folders(dir: &Path, base_dir: &Path) -> io::Result<()> {
         }
     }
 
-    if dir != base_dir {
-        if fs::remove_dir(dir).is_ok() {
-            report::deleted_empty_folder(dir);
-        }
+    if dir != base_dir && fs::remove_dir(dir).is_ok() {
+        report::deleted_empty_folder(dir);
     }
 
     Ok(())
+}
+
+/// Result of checking whether commands are available on PATH.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DependencyKind {
+    Required,
+    Optional,
+}
+
+/// Result of checking whether commands are available on PATH.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DependencyCheck {
+    commands: Vec<(String, bool, DependencyKind)>,
+}
+
+impl DependencyCheck {
+    pub fn is_available(&self, command: &str) -> bool {
+        self.commands
+            .iter()
+            .find(|(name, _, _)| name == command)
+            .map(|(_, ok, _)| *ok)
+            .unwrap_or(false)
+    }
+
+    /// All required commands are available.
+    pub fn ready(&self) -> bool {
+        self.commands
+            .iter()
+            .all(|(_, ok, kind)| *kind == DependencyKind::Optional || *ok)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, bool)> {
+        self.commands
+            .iter()
+            .map(|(name, ok, _)| (name.as_str(), *ok))
+    }
+}
+
+fn build_dependency_check(required: &[&str], optional: Option<&[&str]>) -> DependencyCheck {
+    let optional = optional.unwrap_or(&[]);
+    let mut commands = Vec::new();
+    let mut seen = HashSet::new();
+
+    for &cmd in required {
+        if seen.insert(cmd.to_string()) {
+            commands.push((
+                cmd.to_string(),
+                command_on_path(cmd),
+                DependencyKind::Required,
+            ));
+        }
+    }
+    for &cmd in optional {
+        if seen.insert(cmd.to_string()) {
+            commands.push((
+                cmd.to_string(),
+                command_on_path(cmd),
+                DependencyKind::Optional,
+            ));
+        }
+    }
+
+    DependencyCheck { commands }
+}
+
+fn report_dependencies(check: &DependencyCheck, include_available: bool) {
+    for (cmd, ok, kind) in &check.commands {
+        match (*ok, *kind) {
+            (true, _) if include_available => report::info_indent(&format!("{cmd}: OK")),
+            (true, _) => {}
+            (false, DependencyKind::Required) => {
+                report::error_action(cmd, "not found in PATH");
+            }
+            (false, DependencyKind::Optional) => {
+                report::warn(&format!("{cmd}: not found in PATH"));
+            }
+        }
+    }
+}
+
+const MISSING_REQUIRED: &str = "Missing required dependencies";
+
+/// Check required and optional commands on PATH.
+/// Missing required commands are reported as errors; missing optional commands as warnings.
+pub fn check_dependencies(
+    required: &[&str],
+    optional: Option<&[&str]>,
+) -> io::Result<DependencyCheck> {
+    let check = build_dependency_check(required, optional);
+    report_dependencies(&check, false);
+    if check.ready() {
+        Ok(check)
+    } else {
+        Err(io::Error::new(io::ErrorKind::NotFound, MISSING_REQUIRED))
+    }
 }

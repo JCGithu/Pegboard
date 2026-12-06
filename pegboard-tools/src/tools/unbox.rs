@@ -1,15 +1,14 @@
-use pegboard_tools::report;
-use pegboard_tools::utils;
+use crate::report;
+use crate::utils;
 use std::collections::HashSet;
-use std::env;
 use std::fs;
 use std::io::{self};
 use std::path::PathBuf;
 use std::process::Command;
 use walkdir::WalkDir;
 
-fn main() -> io::Result<()> {
-    let args: Vec<String> = env::args().skip(1).collect();
+pub fn run() -> io::Result<()> {
+    let args = utils::cli_args("unbox");
 
     let (base_dir, flags) = utils::parse_args(&args, utils::PEGBOARD_FLAGS)?;
     let logging = flags.get("logging").map_or(false, |flag| flag.is_set);
